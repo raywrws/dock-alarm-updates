@@ -51,6 +51,13 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:32
 .hide{display:none!important}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 small{color:var(--dim)}
+#wx{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#wx>div:last-child{text-align:right}
+#wx h3{margin:0 0 6px;font-size:15px;color:var(--dim);font-weight:600}
+.wxbig{font-size:28px;font-weight:700;line-height:1.1}
+.wxrow{font-size:15px;margin-top:4px}
+.wxrow span{color:var(--dim)}
+@media(max-width:420px){.wxbig{font-size:22px}}
 a{color:var(--accent)}
 </style>
 </head>
@@ -99,6 +106,14 @@ a{color:var(--accent)}
       <button id="bvbtn" data-c="beaver">Beaver control</button>
     </div>
     <div id="msg"></div>
+  </section>
+
+  <section class="card" id="wxcard">
+    <h2>Weather</h2>
+    <div id="wx">
+      <div><h3>Internet</h3><div id="wxn">—</div></div>
+      <div><h3>At the dock</h3><div id="wxd">—</div></div>
+    </div>
   </section>
 
   <section class="card">
@@ -152,6 +167,7 @@ function render(s){
   else if (s.a) { st.textContent = 'ARMED'; st.className = 'g'; }
   else { st.textContent = 'Disarmed'; st.className = 'w'; }
   $('water').textContent = s.wt || '—';
+  renderWx(s.wx);
   const bv = $('bvbtn'); bv.textContent = 'Beaver control: ' + (s.bv ? 'RUNNING' : 'off'); bv.className = s.bv ? 'dis' : '';
   $('air').textContent = s.at || '—';
   const rows = s.r || [];
@@ -163,6 +179,23 @@ function render(s){
     '<tr><td>Free memory</td><td>' + esc(s.h) + ' KB' + (s.mb != null ? ' (largest block ' + esc(s.mb) + ' KB)' : '') + '</td></tr>' +
     (s.sk ? '<tr><td>Spare stack</td><td>' + esc(s.sk) + ' bytes</td></tr>' : '');
   tick();
+}
+function wxBlock(w, pressure){
+  if (!w) return '—';
+  const v = x => (x == null || x === '' ? '—' : esc(x));
+  let h = '<div class="wxbig">' + v(w.ws) + ' <small>mph</small> ' + v(w.wd) + '</div>' +
+          '<div class="wxrow"><span>Gusts</span> ' + v(w.wg) + ' mph</div>' +
+          '<div class="wxrow"><span>Rain</span> ' + v(w.rh) + '" last hour · ' + v(w.rd) + '" today</div>';
+  if (pressure) h += '<div class="wxrow"><span>Pressure</span> ' + v(w.p) + ' inHg</div>';
+  return h;
+}
+function renderWx(x){
+  if (!x) return;
+  const n = x.n || {}, d = x.d || {};
+  $('wxn').innerHTML = n.ok ? wxBlock(n, true) + '<div class="wxrow"><small>as of ' + esc(n.at) + '</small></div>'
+                            : '<small>' + esc(n.err || 'waiting for the first reading...') + '</small>';
+  $('wxd').innerHTML = d.on ? wxBlock(d, false) + '<div class="wxrow"><small>live</small></div>'
+                            : '<small>dock station not connected</small>';
 }
 function renderLog(L){
   if (!L || !L.l) return;
