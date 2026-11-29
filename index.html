@@ -56,14 +56,23 @@ small{color:var(--dim)}
 #fishscore{font-size:30px;font-weight:800;line-height:1.1}
 #fishwhy{font-size:13px;color:var(--dim);margin-top:4px}
 #fishtrend{font-size:15px;font-weight:700;margin-top:4px}
-#presschart{margin-top:10px}
-#presschart svg{width:100%;height:56px;display:block;background:#0b1720;border:1px solid var(--line);border-radius:8px}
-#presschart .pl{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:4px;line-height:1.3}
-#presschart .pl b{color:var(--ink);font-size:13px}
-#presschart .pl span:last-child{text-align:right}
-#presschart .pk{font-size:11px;color:var(--dim);margin-top:2px}
-#presschart .pk i{display:inline-block;width:14px;height:0;border-top:2px solid var(--accent);vertical-align:middle;margin:0 4px 0 8px}
-#presschart .pk i.s{border-top:2px dashed #2ecc71;opacity:.7}
+#fh{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#fh h3{margin:0 0 4px;font-size:15px;color:var(--dim);font-weight:600}
+#fhsum{font-size:14px;margin-bottom:8px}
+#fhchart{position:relative;width:100%}
+#fhchart svg{display:block;width:100%;height:240px;background:#0b1720;border:1px solid var(--line);border-radius:10px;cursor:crosshair}
+#fhkey{font-size:12px;color:var(--dim);margin:6px 0 4px;display:flex;gap:14px;flex-wrap:wrap}
+#fhkey i{display:inline-block;width:16px;height:10px;vertical-align:middle;margin-right:5px;border-radius:2px}
+#fhdet{font-size:14px;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0 8px;background:#0b1720}
+#fhtbl{overflow-x:auto;-webkit-overflow-scrolling:touch}
+#fhtbl table{font-size:13px;border-collapse:collapse;width:max-content;min-width:100%}
+#fhtbl th,#fhtbl td{padding:5px 8px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap;width:auto}
+#fhtbl th:first-child,#fhtbl td:first-child{text-align:left;color:var(--dim);position:sticky;left:0;background:var(--card);z-index:1;box-shadow:6px 0 6px -4px rgba(0,0,0,.6)}
+#fhtbl th{color:var(--dim);font-weight:600}
+#fhtbl .now{background:rgba(79,193,233,.13)}
+#fhtbl .fc{color:var(--dim);font-style:italic}
+#fhtbl td small{display:block;white-space:normal;min-width:70px;max-width:105px;margin:0 auto;line-height:1.25}
+#fhtbl .sel{outline:2px solid var(--accent);outline-offset:-2px}
 #fishlinks{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 #fishlinks a{display:block;padding:8px;border:1px solid var(--line);border-radius:8px;text-decoration:none;font-size:14px}
 @media(max-width:600px){#wx{grid-template-columns:1fr 1fr}#fish{grid-column:1/3;grid-row:2;border:0;border-top:1px solid var(--line);padding-top:12px}}
@@ -137,7 +146,7 @@ a{color:var(--accent)}
     <h2>Weather</h2>
     <div id="wx">
       <div><h3>Internet</h3><div id="wxn">—</div></div>
-      <div id="fish"><h3>Fishing</h3><div id="fishscore">—</div><div id="fishtrend"></div><div id="fishwhy">working it out...</div><div id="presschart"></div>
+      <div id="fish"><h3>Fishing</h3><div id="fishscore">—</div><div id="fishtrend"></div><div id="fishwhy">working it out...</div>
         <div id="fishlinks">
           <a href="https://windy.app/fishing/spot/7453159/Shawnee+Creek+TX" target="_blank" rel="noopener">Windy.app biting score &rsaquo;</a>
           <a href="https://www.fishingreminder.com/fishing-spots/us/texas/lake-texoma-4540587" target="_blank" rel="noopener">FishingReminder bite times &rsaquo;</a>
@@ -145,6 +154,13 @@ a{color:var(--accent)}
         </div></div>
       <div><h3>At the dock</h3><div id="wxd">—</div></div>
     </div>
+    <div id="fh"><h3>Pressure &amp; fishing by the hour</h3><div id="fhsum">waiting for weather...</div>
+      <div id="fhchart"></div>
+      <div id="fhkey"><span><i style="background:var(--accent);height:3px"></i>Pressure (inHg, left scale)</span>
+        <span><i style="background:var(--good);opacity:.55"></i>Good+ fishing</span><span><i style="background:var(--warn);opacity:.55"></i>Fair</span>
+        <span><i style="background:var(--bad);opacity:.55"></i>Poor</span><span>(bars = fishing score, right scale) · shaded = forecast</span></div>
+      <div id="fhdet">Tap or hover the chart to see an hour.</div>
+      <div id="fhtbl"></div></div>
     <div id="bait"><h3>What to use</h3><div id="baitnote">working it out...</div><div id="baitlist"></div>
       <small>Baits from Texas Parks &amp; Wildlife's Lake Texoma guide, picked for the season, time of day and water temperature. Updates every hour.
       This week's reports: <a href="https://texomaconnect.com/archives-fishing-reports-2018/" target="_blank" rel="noopener">TexomaConnect &rsaquo;</a></small></div>
@@ -257,8 +273,8 @@ setInterval(tick, 1000);
 let fishWx = null, waterF = NaN;
 async function fishFetch(){
   try {
-    const u = 'https://api.open-meteo.com/v1/forecast?latitude=33.85&longitude=-96.75&hourly=pressure_msl,wind_speed_10m' +
-              '&daily=sunrise,sunset&past_hours=16&forecast_hours=3&past_days=1&forecast_days=1&wind_speed_unit=mph&timezone=America%2FChicago';
+    const u = 'https://api.open-meteo.com/v1/forecast?latitude=33.85&longitude=-96.75&hourly=pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,cloud_cover,precipitation' +
+              '&daily=sunrise,sunset&past_hours=16&forecast_hours=4&past_days=1&forecast_days=1&wind_speed_unit=mph&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=America%2FChicago';
     const r = await fetch(u);
     if (!r.ok) throw new Error('weather ' + r.status);
     const j = await r.json();
@@ -313,29 +329,117 @@ function fishRender(){
   else if (d <= -4 || ahead <= -4) { tr.textContent = '▼ Getting worse (' + d + ' since ' + hm(now - 3 * 3600000) + ')'; tr.className = 'r'; }
   else { tr.textContent = '► Holding steady'; tr.className = 'w'; }
 
-  // 12-hour pressure chart (inHg), with the fishing score as a faint line.
-  const i0 = Math.max(0, i - 12), idx = [];
-  for (let k = i0; k <= i; k++) if (P[k] != null) idx.push(k);
-  if (idx.length < 2) return;
-  const inhg = h => h * 0.0295300;
-  const pv = idx.map(k => inhg(P[k])), lo = Math.min(...pv), hi = Math.max(...pv), span = Math.max(hi - lo, 0.04);
-  const mid = (lo + hi) / 2, W = 240, Hh = 56;
-  const x = n => (n / (idx.length - 1)) * W;
-  const yP = v => Hh - 4 - ((v - (mid - span / 2)) / span) * (Hh - 8);
-  const sc = idx.map(k => fishScoreAt(k, T[k]).score);
-  const yS = v => Hh - 4 - (v / 100) * (Hh - 8);
-  const line = (arr, fy) => arr.map((v, n) => (n ? 'L' : 'M') + x(n).toFixed(1) + ' ' + fy(v).toFixed(1)).join(' ');
-  const pchg = pv[pv.length - 1] - pv[0];
-  $('presschart').innerHTML =
-    '<svg viewBox="0 0 ' + W + ' ' + Hh + '" preserveAspectRatio="none">' +
-    '<path d="' + line(sc, yS) + '" fill="none" stroke="#2ecc71" stroke-opacity=".45" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>' +
-    '<path d="' + line(pv, yP) + '" fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>' +
-    '<div class="pl"><span>' + hm(T[idx[0]]) + '<br><b>' + pv[0].toFixed(2) + '</b></span>' +
-    '<span>Pressure, last 12 h<br><b class="' + (pchg <= -0.02 ? 'g' : pchg >= 0.04 ? 'r' : '') + '">' +
-    (Math.abs(pchg) < 0.02 ? 'steady' : (pchg > 0 ? 'rising +' : 'falling ') + pchg.toFixed(2) + ' inHg') + '</b></span>' +
-    '<span>now<br><b>' + pv[pv.length - 1].toFixed(2) + '</b></span></div>' +
-    '<div class="pk"><i class="a"></i>pressure <i class="s"></i>fishing score</div>';
+  fhRender(i);
 }
+
+// ---------- Pressure & fishing by the hour (full-width chart + table) ----------
+let fhI = -1, fhSel = -1, fhRows = [];
+const DIRS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const compass = d => d == null ? '' : DIRS[Math.round(d / 22.5) % 16];
+const rate = sc => sc >= 80 ? 'Excellent' : sc >= 65 ? 'Good' : sc >= 45 ? 'Fair' : 'Poor';
+const rcol = sc => sc >= 65 ? 'var(--good)' : sc >= 45 ? 'var(--warn)' : 'var(--bad)';
+const rcls = sc => sc >= 65 ? 'g' : sc >= 45 ? 'w' : 'r';
+function fhRender(i){
+  if (i != null) fhI = i;
+  i = fhI;
+  if (!fishWx || !fishWx.hourly || i < 0) return;
+  const H = fishWx.hourly, T = H.time.map(x => new Date(x).getTime()), P = H.pressure_msl;
+  const hm = t => new Date(t).toLocaleTimeString([], {hour:'numeric'});
+  const sun = fishWx.daily.sunrise.map(x => ['sunrise', new Date(x).getTime()]).concat(fishWx.daily.sunset.map(x => ['sunset', new Date(x).getTime()]));
+  const i0 = Math.max(0, i - 12), i1 = Math.min(T.length - 1, i + 4);
+  fhRows = [];
+  for (let k = i0; k <= i1; k++) {
+    if (P[k] == null) continue;
+    const f = fishScoreAt(k, T[k]);
+    const notes = [];
+    for (const [n, t] of sun) if (Math.abs(T[k] - t) < 5400000) notes.push(n + ' bite');
+    if (f.dp <= -0.7 && f.dp >= -3) notes.push('falling pressure');
+    else if (f.dp < -3) notes.push('front coming');
+    else if (f.dp >= 2) notes.push('rising fast');
+    if (f.wind > 25) notes.push('too windy');
+    else if (f.wind < 3) notes.push('calm, slick water');
+    else if (f.wind >= 8 && f.wind <= 15) notes.push('good chop');
+    if (f.moon > 0.85) notes.push(f.ph < 0.25 || f.ph > 0.75 ? 'new moon' : 'full moon');
+    if ((H.precipitation || [])[k] > 0.01) notes.push('rain');
+    fhRows.push({k, t: T[k], p: P[k] * 0.0295300, dp3: f.dp * 0.0295300, sc: f.score, w: f.wind,
+      g: (H.wind_gusts_10m || [])[k], wd: (H.wind_direction_10m || [])[k], at: (H.temperature_2m || [])[k],
+      cc: (H.cloud_cover || [])[k], pr: (H.precipitation || [])[k], fc: k > i, now: k === i, notes});
+  }
+  if (fhRows.length < 2) return;
+  if (fhSel < 0 || !fhRows.some(r => r.k === fhSel)) fhSel = i;
+  // summary
+  const past = fhRows.filter(r => !r.fc), first = past[0], cur = past[past.length - 1];
+  const chg = cur.p - first.p, best = fhRows.filter(r => r.fc).sort((a, b) => b.sc - a.sc)[0];
+  $('fhsum').innerHTML = 'Pressure ' + (Math.abs(chg) < 0.02 ? '<b>steady</b>' : chg < 0 ? '<b class="g">falling ' + chg.toFixed(2) + '</b>' : '<b class="r">rising +' + chg.toFixed(2) + '</b>') +
+    ' inHg over ' + (past.length - 1) + ' h (now ' + cur.p.toFixed(2) + ')' +
+    (best ? ' · next few hours peak: <b class="' + rcls(best.sc) + '">' + rate(best.sc) + ' ' + best.sc + '</b> at ' + hm(best.t) : '');
+  // chart
+  const box = $('fhchart'), W = Math.max(300, box.clientWidth || 600), Hh = 240;
+  const L = 46, R = 34, Tp = 22, B = 28, pw = W - L - R, ph = Hh - Tp - B, n = fhRows.length, cw = pw / n;
+  const pv = fhRows.map(r => r.p), lo = Math.min(...pv), hi = Math.max(...pv), span = Math.max(hi - lo, 0.06), mid = (lo + hi) / 2;
+  const pmin = mid - span * 0.6, pmax = mid + span * 0.6;
+  const yP = v => Tp + ph - (v - pmin) / (pmax - pmin) * ph, yS = v => Tp + ph - v / 100 * ph, xc = j => L + cw * (j + 0.5);
+  let g = '';
+  // forecast shading
+  const fj = fhRows.findIndex(r => r.fc);
+  if (fj >= 0) g += '<rect x="' + (L + cw * fj) + '" y="' + Tp + '" width="' + (cw * (n - fj)) + '" height="' + ph + '" fill="#fff" fill-opacity=".05"/>' +
+    '<text x="' + (L + cw * fj + 4) + '" y="' + (Tp - 6) + '" fill="var(--dim)" font-size="11">forecast →</text>';
+  // grid + left/right axes
+  for (let q = 0; q <= 4; q++) {
+    const y = Tp + ph * q / 4, pvv = pmax - (pmax - pmin) * q / 4;
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#24405a" stroke-width="1"/>' +
+      '<text x="' + (L - 6) + '" y="' + (y + 4) + '" fill="var(--dim)" font-size="11" text-anchor="end">' + pvv.toFixed(2) + '</text>' +
+      '<text x="' + (W - R + 6) + '" y="' + (y + 4) + '" fill="var(--dim)" font-size="11">' + (100 - q * 25) + '</text>';
+  }
+  // score bars
+  fhRows.forEach((r, j) => {
+    const bw = Math.max(3, cw * 0.62);
+    g += '<rect x="' + (xc(j) - bw / 2) + '" y="' + yS(r.sc) + '" width="' + bw + '" height="' + (Tp + ph - yS(r.sc)) +
+      '" rx="2" fill="' + rcol(r.sc) + '" fill-opacity="' + (r.k === fhSel ? '.85' : '.4') + '"/>';
+  });
+  // now line
+  const nj = fhRows.findIndex(r => r.now);
+  if (nj >= 0) g += '<line x1="' + xc(nj) + '" x2="' + xc(nj) + '" y1="' + Tp + '" y2="' + (Tp + ph) + '" stroke="var(--ink)" stroke-dasharray="4 3" stroke-opacity=".6"/>' +
+    '<text x="' + xc(nj) + '" y="' + (Tp + ph + 24) + '" fill="var(--ink)" font-size="11" font-weight="700" text-anchor="middle">NOW</text>';
+  // pressure line + dots
+  g += '<path d="' + fhRows.map((r, j) => (j ? 'L' : 'M') + xc(j).toFixed(1) + ' ' + yP(r.p).toFixed(1)).join(' ') +
+    '" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"' + (fj >= 0 ? '' : '') + '/>';
+  fhRows.forEach((r, j) => g += '<circle cx="' + xc(j) + '" cy="' + yP(r.p) + '" r="' + (r.k === fhSel ? 6 : 3.5) + '" fill="' + (r.fc ? '#0b1720' : 'var(--accent)') + '" stroke="var(--accent)" stroke-width="2"/>');
+  // x labels
+  const every = cw < 26 ? 3 : cw < 44 ? 2 : 1;
+  fhRows.forEach((r, j) => { if (!r.now && (j % every === 0)) g += '<text x="' + xc(j) + '" y="' + (Tp + ph + 16) + '" fill="var(--dim)" font-size="11" text-anchor="middle">' + hm(r.t).replace(' ', '') + '</text>'; });
+  g += '<text x="6" y="13" fill="var(--dim)" font-size="10">inHg</text><text x="' + (W - 6) + '" y="13" fill="var(--dim)" font-size="10" text-anchor="end">score</text>';
+  box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + Hh + '" style="height:' + Hh + 'px">' + g + '</svg>';
+  const svg = box.firstChild, pick = e => {
+    const rc = svg.getBoundingClientRect(), x = (e.clientX - rc.left) * W / rc.width;
+    const j = Math.min(n - 1, Math.max(0, Math.floor((x - L) / cw)));
+    if (fhRows[j].k !== fhSel) { fhSel = fhRows[j].k; fhRender(); }
+  };
+  svg.addEventListener('mousemove', pick); svg.addEventListener('click', pick);
+  // detail for the selected hour
+  const s = fhRows.find(r => r.k === fhSel);
+  $('fhdet').innerHTML = '<b>' + new Date(s.t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + (s.now ? ' (now)' : s.fc ? ' (forecast)' : '') + '</b> · ' +
+    '<b class="' + rcls(s.sc) + '">' + rate(s.sc) + ' ' + s.sc + '</b> · pressure ' + s.p.toFixed(2) + ' inHg (' + (s.dp3 >= 0 ? '+' : '') + s.dp3.toFixed(2) + ' in 3 h) · wind ' +
+    Math.round(s.w) + (s.g != null ? '–' + Math.round(s.g) : '') + ' mph ' + compass(s.wd) + (s.at != null ? ' · air ' + Math.round(s.at) + '°F' : '') +
+    (s.cc != null ? ' · ' + s.cc + '% clouds' : '') + (s.notes.length ? '<br><small>' + esc(s.notes.join(' · ')) + '</small>' : '');
+  // hourly table
+  const col = (r, html) => '<td class="' + (r.now ? 'now ' : '') + (r.fc ? 'fc ' : '') + (r.k === fhSel ? 'sel' : '') + '" data-k="' + r.k + '">' + html + '</td>';
+  const row = (lbl, f) => '<tr><td>' + lbl + '</td>' + fhRows.map(r => col(r, f(r))).join('') + '</tr>';
+  $('fhtbl').innerHTML = '<table>' +
+    row('Hour', r => '<b>' + (r.now ? 'Now' : hm(r.t)) + '</b>') +
+    row('Fishing', r => '<b class="' + rcls(r.sc) + '">' + rate(r.sc) + '</b><br>' + r.sc) +
+    row('Pressure', r => r.p.toFixed(2) + ' ' + (r.dp3 <= -0.02 ? '<span class="g">▼</span>' : r.dp3 >= 0.02 ? '<span class="r">▲</span>' : '►')) +
+    row('Wind', r => Math.round(r.w) + (r.g != null ? '–' + Math.round(r.g) : '') + ' ' + compass(r.wd)) +
+    row('Air', r => r.at != null ? Math.round(r.at) + '°' : '—') +
+    row('Clouds', r => r.cc != null ? r.cc + '%' : '—') +
+    row('Rain', r => r.pr ? r.pr.toFixed(2) + '"' : '0') +
+    row('Notes', r => '<small>' + esc(r.notes.join(', ') || '—') + '</small>') + '</table>';
+  $('fhtbl').querySelectorAll('td[data-k]').forEach(td => td.addEventListener('click', () => { fhSel = +td.dataset.k; fhRender(); }));
+  const nowTd = $('fhtbl').querySelector('td.now');
+  if (nowTd && !fhTblScrolled) { const tb = $('fhtbl'); tb.scrollLeft = nowTd.offsetLeft - tb.clientWidth / 2; fhTblScrolled = true; }
+}
+let fhTblScrolled = false;
+window.addEventListener('resize', () => fhRender());
 fishFetch();
 setInterval(fishFetch, 900000);
 setInterval(fishRender, 300000);
