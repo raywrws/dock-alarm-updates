@@ -51,7 +51,13 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:32
 .hide{display:none!important}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 small{color:var(--dim)}
-#wx{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#wx{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:16px}
+#fish{text-align:center;border-left:1px solid var(--line);border-right:1px solid var(--line);padding:0 10px}
+#fishscore{font-size:30px;font-weight:800;line-height:1.1}
+#fishwhy{font-size:13px;color:var(--dim);margin-top:4px}
+#fishlinks{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+#fishlinks a{display:block;padding:8px;border:1px solid var(--line);border-radius:8px;text-decoration:none;font-size:14px}
+@media(max-width:600px){#wx{grid-template-columns:1fr 1fr}#fish{grid-column:1/3;grid-row:2;border:0;border-top:1px solid var(--line);padding-top:12px}}
 #wx>div:last-child{text-align:right}
 #wx h3{margin:0 0 6px;font-size:15px;color:var(--dim);font-weight:600}
 .wxbig{font-size:28px;font-weight:700;line-height:1.1}
@@ -112,6 +118,12 @@ a{color:var(--accent)}
     <h2>Weather</h2>
     <div id="wx">
       <div><h3>Internet</h3><div id="wxn">—</div></div>
+      <div id="fish"><h3>Fishing</h3><div id="fishscore">—</div><div id="fishwhy">working it out...</div>
+        <div id="fishlinks">
+          <a href="https://windy.app/fishing/spot/7453159/Shawnee+Creek+TX" target="_blank" rel="noopener">Windy.app biting score &rsaquo;</a>
+          <a href="https://www.fishingreminder.com/fishing-spots/us/texas/lake-texoma-4540587" target="_blank" rel="noopener">FishingReminder bite times &rsaquo;</a>
+          <a href="https://lakemonster.com/lake/TX/Lake-Texoma-water-temperature-193-193-193" target="_blank" rel="noopener">LakeMonster fishing score &rsaquo;</a>
+        </div></div>
       <div><h3>At the dock</h3><div id="wxd">—</div></div>
     </div>
   </section>
@@ -168,6 +180,9 @@ function render(s){
   else { st.textContent = 'Disarmed'; st.className = 'w'; }
   $('water').textContent = s.wt || '—';
   renderWx(s.wx);
+  { const m = /(-?[0-9.]+)\s*°?\s*([CF])/.exec(s.wt || '');
+    const v = m ? (m[2] === 'C' ? parseFloat(m[1]) * 9 / 5 + 32 : parseFloat(m[1])) : NaN;
+    if (v !== waterF && !(isNaN(v) && isNaN(waterF))) { waterF = v; fishRender(); } }
   const bv = $('bvbtn'); bv.textContent = 'Beaver control: ' + (s.bv ? 'RUNNING' : 'off'); bv.className = s.bv ? 'dis' : '';
   $('air').textContent = s.at || '—';
   const rows = s.r || [];
@@ -213,6 +228,51 @@ function tick(){
   $('since').textContent = t;
 }
 setInterval(tick, 1000);
+
+// ---------- Fishing rating ----------
+// Our own estimate for Lake Texoma: moon phase (solunar), time of day vs
+// sunrise/sunset, 3-hour pressure trend, wind, and the dock's water temperature.
+let fishWx = null, waterF = NaN;
+async function fishFetch(){
+  try {
+    const u = 'https://api.open-meteo.com/v1/forecast?latitude=33.85&longitude=-96.75&hourly=pressure_msl,wind_speed_10m' +
+              '&daily=sunrise,sunset&past_hours=4&forecast_hours=2&forecast_days=1&wind_speed_unit=mph&timezone=America%2FChicago';
+    fishWx = await (await fetch(u)).json();
+    fishRender();
+  } catch(e){ $('fishwhy').textContent = 'needs internet for the rating'; }
+}
+function fishRender(){
+  if (!fishWx || !fishWx.hourly) return;
+  const now = Date.now(), H = fishWx.hourly, P = H.pressure_msl, W = H.wind_speed_10m;
+  let i = H.time.findIndex(t => new Date(t).getTime() > now) - 1;
+  if (i < 0) i = H.time.length - 1;
+  const dp = (i >= 3 && P[i] != null && P[i - 3] != null) ? P[i] - P[i - 3] : 0;
+  const wind = W[i] || 0;
+  // moon: 0 = new, 0.5 = full
+  const ph = (((now / 86400000 + 2440587.5) - 2451550.1) / 29.530588853) % 1;
+  const moon = 1 - Math.min(Math.abs(ph), Math.abs(ph - 0.5), Math.abs(ph - 1)) * 4;
+  const rise = new Date(fishWx.daily.sunrise[0]).getTime(), set = new Date(fishWx.daily.sunset[0]).getTime();
+  const near = Math.min(Math.abs(now - rise), Math.abs(now - set)) / 3600000;
+  const tod = near < 1.5 ? 1 : near < 3 ? 0.65 : 0.4;
+  const pres = dp < -3 ? 0.6 : dp <= -0.7 ? 1 : dp < 0.7 ? 0.7 : dp < 2 ? 0.45 : 0.3;
+  const wnd = wind < 3 ? 0.6 : wind <= 15 ? 1 : wind <= 25 ? 0.5 : 0.1;
+  const wt = isNaN(waterF) ? 0.7 : waterF < 45 ? 0.35 : waterF < 55 ? 0.65 : waterF <= 78 ? 1 : waterF <= 85 ? 0.7 : 0.45;
+  const score = Math.round(100 * (0.2 * moon + 0.2 * tod + 0.25 * pres + 0.2 * wnd + 0.15 * wt));
+  const word = score >= 80 ? 'Excellent' : score >= 65 ? 'Good' : score >= 45 ? 'Fair' : 'Poor';
+  const el = $('fishscore');
+  el.textContent = word + ' · ' + score;
+  el.className = score >= 65 ? 'g' : score >= 45 ? 'w' : 'r';
+  const hm = t => new Date(t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  const why = [];
+  why.push(moon > 0.7 ? (ph < 0.25 || ph > 0.75 ? 'new moon' : 'full moon') + ' (strong solunar)' : 'quarter moon');
+  why.push(Math.abs(dp) < 0.7 ? 'pressure steady' : dp < 0 ? 'pressure falling' : 'pressure rising');
+  why.push(Math.round(wind) + ' mph wind');
+  if (!isNaN(waterF)) why.push(Math.round(waterF) + '°F water');
+  $('fishwhy').textContent = why.join(' · ') + '. Best times: around ' + hm(rise) + ' and ' + hm(set) + '.';
+}
+fishFetch();
+setInterval(fishFetch, 900000);
+setInterval(fishRender, 300000);
 
 // ---------- PIN ----------
 const savedPin = store.get('dock_pin');
