@@ -33,6 +33,7 @@ main{padding:16px max(4vw,14px) 40px;max-width:1100px;margin:0 auto;display:grid
 .g{color:var(--good)}.r{color:var(--bad)}.w{color:var(--warn)}
 .door.r{border-color:var(--bad);background:#3a1418}.door.w{border-color:var(--warn)}
 #beaver{margin-top:12px}#beaver:empty{display:none}
+.res{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;line-height:1.5;margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0b1720;max-height:340px;overflow:auto}
 #beaver .bvd{color:var(--ink);font-size:15px;margin-top:6px}#beaver .bvd.dim{color:var(--dim);font-size:13px}
 #btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
 button{font:inherit;font-weight:600;color:var(--ink);background:#1d3a52;border:1px solid var(--line);border-radius:10px;min-height:48px;padding:8px 12px;cursor:pointer}
@@ -125,7 +126,8 @@ a{color:var(--accent)}
   </section>
 
   <section id="doors"></section>
-  <section id="beaver" class="door" aria-live="polite"></section>
+  <section id="beaver" class="door"></section>
+  <pre id="bvres" class="res" hidden aria-live="polite"></pre>
 
   <section class="card">
     <h2>Control</h2>
@@ -144,6 +146,7 @@ a{color:var(--accent)}
       <button data-c="pins">Read pins (debug)</button>
     </div>
     <div id="msg"></div>
+    <pre id="pinres" class="res" hidden aria-live="polite"></pre>
   </section>
 
   <section class="card" id="wxcard">
@@ -242,7 +245,7 @@ function render(s){
     (s.sk ? '<tr><td>Spare stack</td><td>' + esc(s.sk) + ' bytes</td></tr>' : '');
   tick();
 }
-const PAGE_V = '3.1d';
+const PAGE_V = '3.1e';
 function renderBeaver(b){
   const el = $('beaver');
   if (!b) { el.innerHTML = ''; return; }
@@ -257,17 +260,29 @@ function renderBeaver(b){
   if (b.s) parts.push((b.o ? 'Started ' : 'Stopped ') + esc(b.s) + (b.by ? ' by ' + esc(b.by) : ''));
   if (b.o && b.m >= 0) parts.push('Auto-off in ' + b.m + ' min');
   else if (b.am > 0) parts.push('Auto-off after ' + b.am + ' min');
-  el.innerHTML = '<span>Shellys Beaver</span><b class="' + bc + '">' + big + '</b>' +
+  const html = '<span>Shellys Beaver</span><b class="' + bc + '">' + big + '</b>' +
     (parts.length ? '<div class="bvd">' + parts.join(' · ') + '</div>' : '') +
     (b.f ? '<div class="bvd dim">' + esc(b.n || 'Shelly') + (b.ip ? ' · ' + esc(b.ip) : '') + '</div>' +
       '<button type="button" onclick="beaverDiag()" style="margin-top:10px;min-height:40px">Diagnose</button>' : '');
+  if (el._h !== html) { el.innerHTML = html; el._h = html; }   // redraw only when it changes (keeps taps working)
 }
 async function beaverDiag(){
   const p = pinValue();
   if (!p) { say('Enter the PIN first.', 'w'); $('pin').focus(); return; }
-  say('Running Shelly diagnostic - results appear in the log below...');
-  try { const r = await sendCmd('shellydiag', p); say(r.m || (r.ok ? 'Done' : 'Failed'), r.ok ? 'g' : 'r'); }
-  catch(e){ say('Could not send: ' + e.message, 'r'); }
+  runWithResults('shellydiag', p, 'bvres', 'Running the Shelly diagnostic...');
+}
+// Send a command whose answer comes back in the event log, and show those lines under the button.
+let watch = null;
+async function runWithResults(c, p, boxId, startText){
+  const box = $(boxId);
+  box.hidden = false; box.textContent = startText;
+  try {
+    const r = await sendCmd(c, p);
+    if (!r.ok) { box.textContent = r.m || 'Refused'; return; }
+    box.textContent = startText + '\n(waiting for the results...)';
+    watch = {since: logSeq, box, until: Date.now() + 40000, got: false};
+    if (LOCAL) for (let i = 1; i <= 15; i++) setTimeout(() => { if (watch) localLog(); }, i * 1000);
+  } catch(e){ box.textContent = 'Could not send: ' + e.message; }
 }
 function wxBlock(w, pressure){
   if (!w) return '—';
@@ -288,6 +303,11 @@ function renderWx(x){
 }
 function renderLog(L){
   if (!L || !L.l) return;
+  if (watch) {
+    const lines = L.l.filter(x => x[0] > watch.since).map(x => x[1]).filter(t => !/^Command from/.test(t.replace(/^\S+ /, '')));
+    if (lines.length) { watch.box.textContent = lines.join('\n'); watch.got = true; }
+    if (Date.now() > watch.until) { if (!watch.got) watch.box.textContent += '\nNo answer yet - check the Event log at the bottom.'; watch = null; }
+  }
   logSeq = L.q;
   const box = $('log'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
   box.textContent = L.l.map(x => x[1]).join('\n') || '(nothing yet)';
@@ -571,6 +591,7 @@ document.querySelectorAll('#btns button').forEach(b => b.addEventListener('click
   const c = b.dataset.c, p = pinValue();
   if (!p) { say('Enter the PIN first.', 'w'); $('pin').focus(); return; }
   if (c === 'reboot' && Date.now() - rebootArmed > 4000) { rebootArmed = Date.now(); say('Tap Reboot again to confirm.', 'w'); return; }
+  if (c === 'pins') { say(''); runWithResults('pins', p, 'pinres', 'Reading the pins...'); return; }
   say('Sending ' + NAMES[c] + '...');
   try { const r = await sendCmd(c, p); say(r.m || (r.ok ? 'Done' : 'Failed'), r.ok ? 'g' : 'r'); }
   catch(e){ say('Could not send: ' + e.message, 'r'); }
