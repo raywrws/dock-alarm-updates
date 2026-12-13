@@ -242,7 +242,7 @@ function render(s){
     (s.sk ? '<tr><td>Spare stack</td><td>' + esc(s.sk) + ' bytes</td></tr>' : '');
   tick();
 }
-const PAGE_V = '3.1c';
+const PAGE_V = '3.1d';
 function renderBeaver(b){
   const el = $('beaver');
   if (!b) { el.innerHTML = ''; return; }
@@ -257,9 +257,17 @@ function renderBeaver(b){
   if (b.s) parts.push((b.o ? 'Started ' : 'Stopped ') + esc(b.s) + (b.by ? ' by ' + esc(b.by) : ''));
   if (b.o && b.m >= 0) parts.push('Auto-off in ' + b.m + ' min');
   else if (b.am > 0) parts.push('Auto-off after ' + b.am + ' min');
-  el.innerHTML = '<span>Shelly beaver</span><b class="' + bc + '">' + big + '</b>' +
+  el.innerHTML = '<span>Shellys Beaver</span><b class="' + bc + '">' + big + '</b>' +
     (parts.length ? '<div class="bvd">' + parts.join(' · ') + '</div>' : '') +
-    (b.f ? '<div class="bvd dim">' + esc(b.n || 'Shelly') + (b.ip ? ' · ' + esc(b.ip) : '') + '</div>' : '');
+    (b.f ? '<div class="bvd dim">' + esc(b.n || 'Shelly') + (b.ip ? ' · ' + esc(b.ip) : '') + '</div>' +
+      '<button type="button" onclick="beaverDiag()" style="margin-top:10px;min-height:40px">Diagnose</button>' : '');
+}
+async function beaverDiag(){
+  const p = pinValue();
+  if (!p) { say('Enter the PIN first.', 'w'); $('pin').focus(); return; }
+  say('Running Shelly diagnostic - results appear in the log below...');
+  try { const r = await sendCmd('shellydiag', p); say(r.m || (r.ok ? 'Done' : 'Failed'), r.ok ? 'g' : 'r'); }
+  catch(e){ say('Could not send: ' + e.message, 'r'); }
 }
 function wxBlock(w, pressure){
   if (!w) return '—';
@@ -557,7 +565,7 @@ function pinValue(){
 }
 $('rem').addEventListener('change', pinValue);
 
-const NAMES = {arm:'Arm', disarm:'Disarm', stop:'Stop sound', test:'Test alert', update:'Update check', reboot:'Reboot', beaver:'Beaver control', pins:'Read pins'};
+const NAMES = {arm:'Arm', disarm:'Disarm', stop:'Stop sound', test:'Test alert', update:'Update check', reboot:'Reboot', beaver:'Beaver control', pins:'Read pins', shellydiag:'Shelly diagnostic'};
 let rebootArmed = 0;
 document.querySelectorAll('#btns button').forEach(b => b.addEventListener('click', async () => {
   const c = b.dataset.c, p = pinValue();
