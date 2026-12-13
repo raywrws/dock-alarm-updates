@@ -216,6 +216,10 @@ function render(s){
   $('name').textContent = s.n || 'Dock Alarm';
   document.title = s.n || 'Dock Alarm';
   $('fw').textContent = 'fw v' + s.v + ' · page ' + PAGE_V;
+  if (LOCAL && s.pv && s.pv !== PAGE_V) {          // the alarm has a newer page: load it once
+    let done = null; try { done = sessionStorage.getItem('dock_pv'); } catch(e){}
+    if (done !== s.pv) { try { sessionStorage.setItem('dock_pv', s.pv); } catch(e){} location.reload(); return; }
+  }
   const st = $('state');
   if (s.g) { st.textContent = 'TRIGGERED'; st.className = 'r trig'; }
   else if (s.a) { st.textContent = 'ARMED'; st.className = 'g'; }
@@ -238,7 +242,7 @@ function render(s){
     (s.sk ? '<tr><td>Spare stack</td><td>' + esc(s.sk) + ' bytes</td></tr>' : '');
   tick();
 }
-const PAGE_V = '3.1b';
+const PAGE_V = '3.1c';
 function renderBeaver(b){
   const el = $('beaver');
   if (!b) { el.innerHTML = ''; return; }
