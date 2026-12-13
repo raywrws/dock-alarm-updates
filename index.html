@@ -32,6 +32,8 @@ main{padding:16px max(4vw,14px) 40px;max-width:1100px;margin:0 auto;display:grid
 .door span{color:var(--dim);font-size:14px}
 .g{color:var(--good)}.r{color:var(--bad)}.w{color:var(--warn)}
 .door.r{border-color:var(--bad);background:#3a1418}.door.w{border-color:var(--warn)}
+#beaver{margin-top:12px}#beaver:empty{display:none}
+#beaver .bvd{color:var(--ink);font-size:15px;margin-top:6px}#beaver .bvd.dim{color:var(--dim);font-size:13px}
 #btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
 button{font:inherit;font-weight:600;color:var(--ink);background:#1d3a52;border:1px solid var(--line);border-radius:10px;min-height:48px;padding:8px 12px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -123,6 +125,7 @@ a{color:var(--accent)}
   </section>
 
   <section id="doors"></section>
+  <section id="beaver" class="door" aria-live="polite"></section>
 
   <section class="card">
     <h2>Control</h2>
@@ -138,6 +141,7 @@ a{color:var(--accent)}
       <button data-c="update">Check for update</button>
       <button class="dang" data-c="reboot">Reboot</button>
       <button id="bvbtn" data-c="beaver">Beaver control</button>
+      <button data-c="pins">Read pins (debug)</button>
     </div>
     <div id="msg"></div>
   </section>
@@ -223,6 +227,7 @@ function render(s){
     if (v !== waterF && !(isNaN(v) && isNaN(waterF))) { waterF = v; fishRender(); baitMaybe(); } }
   const bv = $('bvbtn'); bv.textContent = 'Beaver control: ' + (s.bv ? 'RUNNING' : 'off'); bv.className = s.bv ? 'dis' : '';
   $('air').textContent = s.at || '—';
+  renderBeaver(s.sh);
   const rows = s.r || [];
   $('doors').innerHTML = rows.filter(r => r[3] >= 0 && r[3] <= 3).map(r =>
     '<div class="door ' + (r[2] === 2 ? 'r' : r[2] === 3 ? 'w' : '') + '"><span>' + esc(r[0]) + '</span><b class="' +
@@ -232,6 +237,24 @@ function render(s){
     '<tr><td>Free memory</td><td>' + esc(s.h) + ' KB' + (s.mb != null ? ' (largest block ' + esc(s.mb) + ' KB)' : '') + '</td></tr>' +
     (s.sk ? '<tr><td>Spare stack</td><td>' + esc(s.sk) + ' bytes</td></tr>' : '');
   tick();
+}
+function renderBeaver(b){
+  const el = $('beaver');
+  if (!b) { el.innerHTML = ''; return; }
+  let big, cls = '', bc = '';
+  if (!b.f) { big = 'No Shelly found yet'; bc = 'w'; cls = 'w'; }
+  else if (!b.ok) { big = 'Shelly not answering'; bc = 'r'; cls = 'r'; }
+  else if (b.o) { big = 'Strobe ON'; bc = 'w'; cls = 'w'; }
+  else { big = 'Strobe off'; bc = 'g'; }
+  el.className = 'door ' + cls;
+  const parts = [];
+  if (b.f && b.ok) parts.push('Wall switch: ' + (b.i === 1 ? 'ON (override)' : b.i === 0 ? 'off' : '?'));
+  if (b.s) parts.push((b.o ? 'Started ' : 'Stopped ') + esc(b.s) + (b.by ? ' by ' + esc(b.by) : ''));
+  if (b.o && b.m >= 0) parts.push('Auto-off in ' + b.m + ' min');
+  else if (b.am > 0) parts.push('Auto-off after ' + b.am + ' min');
+  el.innerHTML = '<span>Shelly beaver</span><b class="' + bc + '">' + big + '</b>' +
+    (parts.length ? '<div class="bvd">' + parts.join(' · ') + '</div>' : '') +
+    (b.f ? '<div class="bvd dim">' + esc(b.n || 'Shelly') + (b.ip ? ' · ' + esc(b.ip) : '') + '</div>' : '');
 }
 function wxBlock(w, pressure){
   if (!w) return '—';
@@ -529,7 +552,7 @@ function pinValue(){
 }
 $('rem').addEventListener('change', pinValue);
 
-const NAMES = {arm:'Arm', disarm:'Disarm', stop:'Stop sound', test:'Test alert', update:'Update check', reboot:'Reboot', beaver:'Beaver control'};
+const NAMES = {arm:'Arm', disarm:'Disarm', stop:'Stop sound', test:'Test alert', update:'Update check', reboot:'Reboot', beaver:'Beaver control', pins:'Read pins'};
 let rebootArmed = 0;
 document.querySelectorAll('#btns button').forEach(b => b.addEventListener('click', async () => {
   const c = b.dataset.c, p = pinValue();
