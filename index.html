@@ -245,7 +245,7 @@ function render(s){
     (s.sk ? '<tr><td>Spare stack</td><td>' + esc(s.sk) + ' bytes</td></tr>' : '');
   tick();
 }
-const PAGE_V = '3.1f';
+const PAGE_V = '3.1g';
 function renderBeaver(b){
   const el = $('beaver');
   if (!b) { el.innerHTML = ''; return; }
@@ -263,9 +263,12 @@ function renderBeaver(b){
   const html = '<span>Shellys Beaver</span><b class="' + bc + '">' + big + '</b>' +
     (parts.length ? '<div class="bvd">' + parts.join(' · ') + '</div>' : '') +
     (b.f ? '<div class="bvd dim">' + esc(b.n || 'Shelly') + (b.ip ? ' · ' + esc(b.ip) : '') + '</div>' +
-      '<button type="button" onclick="beaverDiag()" style="margin-top:10px;min-height:40px">Diagnose</button>' : '');
+      '<button type="button" data-act="diag" style="margin-top:10px;min-height:40px">Diagnose</button>' : '');
   if (el._h !== html) { el.innerHTML = html; el._h = html; }   // redraw only when it changes (keeps taps working)
 }
+$('beaver').addEventListener('click', e => {      // one listener: survives the box redrawing
+  if (e.target.closest('[data-act="diag"]')) beaverDiag();
+});
 async function beaverDiag(){
   const p = pinValue();
   const box = $('bvres');
