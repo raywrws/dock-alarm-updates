@@ -245,7 +245,7 @@ function render(s){
     (s.sk ? '<tr><td>Spare stack</td><td>' + esc(s.sk) + ' bytes</td></tr>' : '');
   tick();
 }
-const PAGE_V = '3.1e';
+const PAGE_V = '3.1f';
 function renderBeaver(b){
   const el = $('beaver');
   if (!b) { el.innerHTML = ''; return; }
@@ -268,7 +268,8 @@ function renderBeaver(b){
 }
 async function beaverDiag(){
   const p = pinValue();
-  if (!p) { say('Enter the PIN first.', 'w'); $('pin').focus(); return; }
+  const box = $('bvres');
+  if (!p) { box.hidden = false; box.textContent = 'Enter your PIN in the Control box first, then tap Diagnose again.'; return; }
   runWithResults('shellydiag', p, 'bvres', 'Running the Shelly diagnostic...');
 }
 // Send a command whose answer comes back in the event log, and show those lines under the button.
@@ -276,6 +277,7 @@ let watch = null;
 async function runWithResults(c, p, boxId, startText){
   const box = $(boxId);
   box.hidden = false; box.textContent = startText;
+  try { box.scrollIntoView({block: 'nearest', behavior: 'smooth'}); } catch(e){}
   try {
     const r = await sendCmd(c, p);
     if (!r.ok) { box.textContent = r.m || 'Refused'; return; }
