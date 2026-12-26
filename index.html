@@ -137,6 +137,11 @@ a{color:var(--accent)}
     <div id="tRain" class="door wxbox"><span>Rain</span><b>—</b><div class="sub"></div><div class="src"></div></div>
     <div id="tWind" class="door wxbox"><span>Wind speed</span><b>—</b><div class="sub"></div><div class="src"></div></div>
     <div id="tDir" class="door wxbox"><span>Wind direction</span><b>—</b><div class="sub"></div><div class="src"></div></div>
+    <div id="tPres" class="door wxbox"><span>Pressure</span><b>—</b><div class="sub"></div><div class="src"></div></div>
+    <div id="tHum" class="door wxbox"><span>Humidity</span><b>—</b><div class="sub"></div><div class="src"></div></div>
+    <div id="tLight" class="door wxbox"><span>Lightning</span><b>—</b><div class="sub"></div><div class="src"></div></div>
+    <div id="tLink" class="door wxbox"><span>Weather station</span><b>—</b><div class="sub"></div><div class="src"></div>
+      <button type="button" id="wxdiag" style="margin-top:10px;min-height:40px;width:100%">Check station</button></div>
   </section>
   <pre id="bvres" class="res" hidden aria-live="polite"></pre>
 
@@ -256,7 +261,7 @@ function render(s){
     (s.sk ? '<tr><td>Spare stack</td><td>' + esc(s.sk) + ' bytes</td></tr>' : '');
   tick();
 }
-const PAGE_V = '3.1h';
+const PAGE_V = '3.2b';
 function renderBeaver(b){
   const el = $('beaver');
   if (!b) { el.innerHTML = ''; return; }
@@ -320,7 +325,7 @@ function tile(id, big, sub, src){
 function renderWxTiles(n, d){
   const live = d.on, w = live ? d : (n.ok ? n : null);
   const ok = x => x != null && x !== '' && x !== '—';
-  const src = live ? 'dock station, live' : n.ok ? 'internet' + (n.at ? ', as of ' + n.at : '') : 'no weather data yet';
+  const src = live ? (d.src && d.src !== 'pins' ? 'weather station, via ' + d.src : 'dock station, live') : n.ok ? 'internet' + (n.at ? ', as of ' + n.at : '') : 'no weather data yet';
   if (!w) { ['tRain','tWind','tDir'].forEach(id => tile(id, '—', '', src)); return; }
   tile('tRain', ok(w.rd) ? esc(w.rd) + '<small> in today</small>' : '—',
        ok(w.rh) ? 'Last hour ' + esc(w.rh) + ' in' : '', src);
@@ -332,10 +337,60 @@ function renderWxTiles(n, d){
   tile('tDir', i < 0 ? '—' : esc(w.wd) + arrow,
        i < 0 ? '' : 'From the ' + dirWords(w.wd) + ' (' + Math.round(i * 22.5) + '°)', src);
 }
+function ageText(a){ return a < 0 ? 'never' : a < 120 ? a + ' s ago' : a < 7200 ? Math.round(a / 60) + ' min ago' : Math.round(a / 3600) + ' h ago'; }
+function tileCls(id, c, bc){ $(id).className = 'door wxbox' + (c ? ' ' + c : ''); $(id).querySelector('b').className = bc || ''; }
+function renderStation(n, d, k){
+  const ok = x => x != null && x !== '' && x !== '—';
+  const live = d.on && d.src && d.src !== 'pins';
+  const src = live ? 'weather station, via ' + d.src : '';
+  // Pressure: station first, internet as a fallback
+  if (live && ok(d.p)) tile('tPres', esc(d.p) + '<small> inHg</small>', 'Sea-level pressure', src);
+  else if (n.ok && ok(n.p)) tile('tPres', esc(n.p) + '<small> inHg</small>', 'Sea-level pressure', 'internet' + (n.at ? ', as of ' + n.at : ''));
+  else tile('tPres', '—', '', 'no reading yet');
+  if (live && ok(d.h)) tile('tHum', esc(d.h) + '<small> %</small>', ok(d.t) ? 'Air at the station ' + esc(d.t) + '°F' : '', src);
+  else tile('tHum', '—', '', 'needs the weather station');
+  // Lightning
+  tileCls('tLight', '');
+  if (!live) tile('tLight', '—', '', 'needs the weather station');
+  else if (!d.lo) { tile('tLight', '—', 'Lightning sensor not found', src); tileCls('tLight', 'w'); }
+  else if (d.lc > 0) {
+    const recent = d.la >= 0 && d.la < 30;
+    tile('tLight', d.lc + '<small> in the last hour</small>',
+         'Last strike ' + esc(d.lk || '?') + (d.la >= 0 ? ', ' + (d.la < 1 ? 'just now' : d.la + ' min ago') : ''), src);
+    tileCls('tLight', recent ? 'r' : 'w', recent ? 'r' : 'w');
+  } else tile('tLight', 'None', (d.la >= 0 ? 'Last strike ' + esc(d.lk) + ', ' + ageText(d.la * 60) : 'No strikes detected') +
+                                 (d.ln ? '<br><span class="w">Sensor reports noise</span>' : ''), src);
+  // Link status
+  k = k || {};
+  const c = k.c, w = k.w;
+  const fresh = (a, lim) => a >= 0 && a < lim;
+  let big, cls;
+  let bc = '';
+  if (fresh(c, 15)) { big = 'Online'; cls = ''; bc = 'g'; }
+  else if (fresh(w, 15)) { big = 'On Wi-Fi backup'; cls = 'w'; bc = 'w'; }
+  else if (k.seen || k.mac) { big = 'Offline'; cls = 'r'; bc = 'r'; }
+  else { big = 'Not connected yet'; cls = ''; }
+  const lines = [
+    'Cable: ' + (k.on ? (fresh(c, 15) ? 'OK, ' : '') + ageText(c) : 'off'),
+    'Wi-Fi (ESP-NOW): ' + (k.esp ? (fresh(w, 15) ? 'OK, ' : '') + ageText(w) : 'off')];
+  if (k.bad > 0) lines.push('Bad cable readings: ' + k.bad);
+  $('tLink').querySelector('b').innerHTML = big;
+  $('tLink').querySelector('.sub').innerHTML = lines.join('<br>');
+  $('tLink').querySelector('.src').textContent = (k.fw ? 'v' + k.fw + ' · ' : '') + (k.up > 0 ? 'up ' + ageText(k.up).replace(' ago', '') : '') +
+                                                  (k.mac ? ' · ' + k.mac : '');
+  tileCls('tLink', cls, bc);
+}
+$('wxdiag').addEventListener('click', () => {
+  const p = pinValue();
+  const box = $('bvres');
+  if (!p) { box.hidden = false; box.textContent = 'Enter your PIN in the Control box first, then tap Check station again.'; return; }
+  runWithResults('wxdiag', p, 'bvres', 'Checking the weather station...');
+});
 function renderWx(x){
   if (!x) return;
   const n = x.n || {}, d = x.d || {};
   renderWxTiles(n, d);
+  renderStation(n, d, x.lk);
   $('wxn').innerHTML = n.ok ? wxBlock(n, true) + '<div class="wxrow"><small>as of ' + esc(n.at) + '</small></div>'
                             : '<small>' + esc(n.err || 'waiting for the first reading...') + '</small>';
   $('wxd').innerHTML = d.on ? wxBlock(d, false) + '<div class="wxrow"><small>live</small></div>'
