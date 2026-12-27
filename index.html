@@ -38,6 +38,7 @@ main{padding:16px max(4vw,14px) 40px;max-width:1100px;margin:0 auto;display:grid
 .wxbox b{font-size:26px}.wxbox b small{font-size:15px;color:var(--dim);font-weight:600}
 .wxbox .sub{color:var(--ink);font-size:14px;margin-top:6px}.wxbox .src{color:var(--dim);font-size:12px;margin-top:6px}
 .wxbox svg{vertical-align:middle;margin-left:8px}
+.inet{margin-top:8px;padding-top:7px;border-top:1px solid var(--line);color:var(--ink);font-size:13px}.inet span{color:var(--dim);font-size:12px;margin-right:4px}.inet i{color:var(--dim);font-style:normal}
 .prox{position:relative;height:10px;border-radius:5px;background:#1d3a52;margin-top:12px}
 .prox .zone{position:absolute;left:0;top:0;bottom:0;border-radius:5px 0 0 5px;background:rgba(229,83,75,.35)}
 .prox .dot{position:absolute;top:-4px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--warn);border:2px solid #0b1720}
@@ -267,7 +268,7 @@ function render(s){
     (s.sk ? '<tr><td>Spare stack</td><td>' + esc(s.sk) + ' bytes</td></tr>' : '');
   tick();
 }
-const PAGE_V = '3.2c';
+const PAGE_V = '3.2d';
 function renderBeaver(b){
   const el = $('beaver');
   if (!b) { el.innerHTML = ''; return; }
@@ -328,20 +329,34 @@ function tile(id, big, sub, src){
   t.querySelector('.sub').innerHTML = sub;
   t.querySelector('.src').textContent = src;
 }
+function stationState(d){                         // is there a dock reading, and where from
+  if (!d.on) return {live: false, src: ''};
+  return {live: true, src: d.src && d.src !== 'pins' ? 'weather station, via ' + d.src : 'dock station, live'};
+}
+const okv = x => x != null && x !== '' && x !== '—';
+// Internet line shown under every station reading (both always shown)
+function inet(n, text){
+  return '<div class="inet"><span>Internet</span> ' + (n.ok ? (text || '—') + (n.at ? ' <i>· ' + esc(n.at) + '</i>' : '') : '<i>' + esc(n.err || 'no data yet') + '</i>') + '</div>';
+}
+function offline(d){ return d.on === undefined ? '' : 'Weather station offline'; }
 function renderWxTiles(n, d){
-  const live = d.on, w = live ? d : (n.ok ? n : null);
-  const ok = x => x != null && x !== '' && x !== '—';
-  const src = live ? (d.src && d.src !== 'pins' ? 'weather station, via ' + d.src : 'dock station, live') : n.ok ? 'internet' + (n.at ? ', as of ' + n.at : '') : 'no weather data yet';
-  if (!w) { ['tRain','tWind','tDir'].forEach(id => tile(id, '—', '', src)); return; }
-  tile('tRain', ok(w.rd) ? esc(w.rd) + '<small> in today</small>' : '—',
-       ok(w.rh) ? 'Last hour ' + esc(w.rh) + ' in' : '', src);
-  tile('tWind', ok(w.ws) ? esc(w.ws) + '<small> mph</small>' : '—',
-       ok(w.wg) ? 'Gusts ' + esc(w.wg) + ' mph' : '', src);
-  const i = DIRS.indexOf(w.wd);
-  const arrow = i < 0 ? '' : '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(' + (i * 22.5 + 180) + 'deg)">' +
-    '<path d="M12 2 L18 20 L12 16 L6 20 Z" fill="currentColor"/></svg>';
-  tile('tDir', i < 0 ? '—' : esc(w.wd) + arrow,
-       i < 0 ? '' : 'From the ' + dirWords(w.wd) + ' (' + Math.round(i * 22.5) + '°)', src);
+  const st = stationState(d);
+  // Rain
+  tile('tRain', st.live && okv(d.rd) ? esc(d.rd) + '<small> in today</small>' : '—',
+       (st.live ? (okv(d.rh) ? 'Last hour ' + esc(d.rh) + ' in' : '') : offline(d)) +
+       inet(n, okv(n.rd) ? esc(n.rd) + ' in today, ' + esc(n.rh) + ' last hour' : ''), st.src);
+  // Wind speed
+  tile('tWind', st.live && okv(d.ws) ? esc(d.ws) + '<small> mph</small>' : '—',
+       (st.live ? (okv(d.wg) ? 'Gusts ' + esc(d.wg) + ' mph' : '') : offline(d)) +
+       inet(n, okv(n.ws) ? esc(n.ws) + ' mph, gusts ' + esc(n.wg) : ''), st.src);
+  // Wind direction
+  const arrow = c => { const i = DIRS.indexOf(c); return i < 0 ? '' :
+    '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(' + (i * 22.5 + 180) + 'deg)">' +
+    '<path d="M12 2 L18 20 L12 16 L6 20 Z" fill="currentColor"/></svg>'; };
+  const di = DIRS.indexOf(d.wd), ni = DIRS.indexOf(n.wd);
+  tile('tDir', st.live && di >= 0 ? esc(d.wd) + arrow(d.wd) : '—',
+       (st.live ? (di >= 0 ? 'From the ' + dirWords(d.wd) + ' (' + Math.round(di * 22.5) + '°)' : 'Vane not connected') : offline(d)) +
+       inet(n, ni >= 0 ? 'from the ' + dirWords(n.wd) : ''), st.src);
 }
 function ageText(a){ return a < 0 ? 'never' : a < 120 ? a + ' s ago' : a < 7200 ? Math.round(a / 60) + ' min ago' : Math.round(a / 3600) + ' h ago'; }
 function tileCls(id, c, bc){ $(id).className = 'door wxbox' + (c ? ' ' + c : ''); $(id).querySelector('b').className = bc || ''; }
@@ -349,12 +364,12 @@ function renderStation(n, d, k){
   const ok = x => x != null && x !== '' && x !== '—';
   const live = d.on && d.src && d.src !== 'pins';
   const src = live ? 'weather station, via ' + d.src : '';
-  // Pressure: station first, internet as a fallback
-  if (live && ok(d.p)) tile('tPres', esc(d.p) + '<small> inHg</small>', 'Sea-level pressure', src);
-  else if (n.ok && ok(n.p)) tile('tPres', esc(n.p) + '<small> inHg</small>', 'Sea-level pressure', 'internet' + (n.at ? ', as of ' + n.at : ''));
-  else tile('tPres', '—', '', 'no reading yet');
-  if (live && ok(d.h)) tile('tHum', esc(d.h) + '<small> %</small>', ok(d.t) ? 'Air at the station ' + esc(d.t) + '°F' : '', src);
-  else tile('tHum', '—', '', 'needs the weather station');
+  const st = stationState(d);
+  tile('tPres', live && okv(d.p) ? esc(d.p) + '<small> inHg</small>' : '—',
+       (live ? 'Sea-level pressure' : offline(d)) + inet(n, okv(n.p) ? esc(n.p) + ' inHg' : ''), src);
+  tile('tHum', live && okv(d.h) ? esc(d.h) + '<small> %</small>' : '—',
+       (live ? (okv(d.t) ? 'Air at the station ' + esc(d.t) + '°F' : '') : offline(d)) +
+       inet(n, okv(n.h) ? esc(n.h) + '%' + (okv(n.t) ? ', ' + esc(n.t) + '°F' : '') : ''), src);
   // Lightning: how close, trend, and a dock-to-25-miles proximity bar
   tileCls('tLight', '');
   const lm = d.lm > 0 ? Math.min(d.lm, 25) : 0;
@@ -362,8 +377,10 @@ function renderStation(n, d, k){
       (lm ? '<div class="zone" style="width:' + (lm / 25 * 100) + '%"></div>' : '') +
       (mi >= 0 && mi < 99 ? '<div class="dot' + (hot ? ' r' : '') + '" style="left:' + Math.min(mi, 25) / 25 * 100 + '%"></div>' : '') + '</div>' +
       '<div class="proxl"><span>dock</span>' + '<span>25 mi</span>' + (lm ? '<span class="am" style="left:' + (lm / 25 * 100) + '%">alert ' + lm + ' mi</span>' : '') + '</div>';
-  if (!live) tile('tLight', '—', '', 'needs the weather station');
-  else if (!d.lo) { tile('tLight', '—', 'Lightning sensor not found', src); tileCls('tLight', 'w'); }
+  const storm = n.wc >= 95 ? '<b class="r" style="font-size:14px;display:inline">thunderstorm reported</b>' : n.wc >= 0 ? 'no thunderstorm reported' : '';
+  const ln = inet(n, storm);
+  if (!live) tile('tLight', '—', offline(d) + ln, '');
+  else if (!d.lo) { tile('tLight', '—', 'Lightning sensor not found' + ln, src); tileCls('tLight', 'w'); }
   else if (d.lc > 0) {
     const recent = d.la >= 0 && d.la < 30, mi = d.lmi;
     const close = lm && mi >= 0 && mi <= lm;
@@ -372,11 +389,11 @@ function renderStation(n, d, k){
     tile('tLight', big,
          d.lc + ' strike' + (d.lc === 1 ? '' : 's') + ' in the last hour · last ' + (d.la < 1 ? 'just now' : d.la + ' min ago') +
          (trend ? '<br><b class="' + (d.lt === -1 ? 'r' : d.lt === 1 ? 'g' : '') + '" style="font-size:14px;display:inline">' + trend + '</b>' : '') +
-         bar(mi, close), src);
+         bar(mi, close) + ln, src);
     const c = close || (recent && d.lt === -1) ? 'r' : 'w';
     tileCls('tLight', c, c);
   } else tile('tLight', 'None', (d.la >= 0 ? 'Last strike ' + esc(d.lk) + ', ' + ageText(d.la * 60) : 'Nothing within about 25 miles') +
-                                 (d.ln ? '<br><span class="w">Sensor reports noise</span>' : '') + bar(-1, false), src);
+                                 (d.ln ? '<br><span class="w">Sensor reports noise</span>' : '') + bar(-1, false) + ln, src);
   // Link status
   k = k || {};
   const c = k.c, w = k.w;
